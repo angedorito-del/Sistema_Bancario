@@ -1,70 +1,118 @@
--- =====================================================================
--- Sistema Bancario de Transferencias entre Asociados
--- Script de creación de base de datos, tablas, llaves y datos semilla
--- Ejecutar en phpMyAdmin (pestaña SQL) o con:  mysql -u root < banco_db.sql
--- =====================================================================
+CREATE DATABASE Bank;
+USE Bank;
 
-CREATE DATABASE IF NOT EXISTS sistema_bancario CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE sistema_bancario;
+CREATE TABLE Usuarios(
+	ID_Usuario INT AUTO_INCREMENT NOT NULL UNIQUE PRIMARY KEY,
+    Nombre VARCHAR(50) NOT NULL UNIQUE,
+    Contrasena VARCHAR(255) NOT NULL,
+    Telefono VARCHAR(15) NOT NULL,
+    Rol VARCHAR(20) NOT NULL);
 
--- 1. Entidad USER
-CREATE TABLE IF NOT EXISTS users (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    username VARCHAR(50) NOT NULL UNIQUE,
-    password VARCHAR(255) NOT NULL,
-    phone VARCHAR(20) NOT NULL,
-    role ENUM('client', 'admin') NOT NULL DEFAULT 'client',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-) ENGINE=InnoDB;
+CREATE TABLE Cuentas(
+	ID_cuenta INT AUTO_INCREMENT NOT NULL UNIQUE PRIMARY KEY,
+    ID_Usuario INT NOT NULL UNIQUE,
+    Balance DECIMAL(12,2) NOT NULL DEFAULT 0,
+    Numero_cuenta VARCHAR(20) NOT NULL UNIQUE,
+    FOREIGN KEY(ID_Usuario) REFERENCES Usuarios(ID_Usuario));
 
--- 2. Entidad ACCOUNTS
-CREATE TABLE IF NOT EXISTS accounts (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    user_id INT NOT NULL UNIQUE,
-    account_number VARCHAR(16) NOT NULL UNIQUE,
-    balance DECIMAL(12,2) NOT NULL DEFAULT 0.00,
-    CONSTRAINT fk_account_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-) ENGINE=InnoDB;
+CREATE TABLE Codigos(
+	ID_Codigo INT AUTO_INCREMENT NOT NULL UNIQUE PRIMARY KEY,
+    ID_Usuario INT NULL,
+    Codigo VARCHAR(20) NOT NULL,
+    Tipo_codigo VARCHAR(30) NOT NULL,
+    Monto DECIMAL(12,2) NOT NULL DEFAULT 0,
+    Estado VARCHAR(20) NOT NULL,
+    FOREIGN KEY(ID_Usuario) REFERENCES Usuarios(ID_Usuario));
 
--- 3. Entidad CODES
-CREATE TABLE IF NOT EXISTS codes (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    code VARCHAR(30) NOT NULL UNIQUE,
-    type ENUM('admin_reg', 'deposit') NOT NULL,
-    amount DECIMAL(12,2) DEFAULT 0.00,
-    is_used TINYINT(1) NOT NULL DEFAULT 0
-) ENGINE=InnoDB;
+CREATE TABLE Depositos(
+	ID_Deposito INT AUTO_INCREMENT NOT NULL UNIQUE PRIMARY KEY,
+    ID_cuenta INT NOT NULL,
+    ID_Codigo INT NOT NULL,
+    Cantidad DECIMAL(12,2) NOT NULL,
+    Fecha_Deposito DATETIME NOT NULL DEFAULT NOW(),
+    FOREIGN KEY(ID_cuenta) REFERENCES Cuentas(ID_cuenta),
+    FOREIGN KEY(ID_Codigo) REFERENCES Codigos(ID_Codigo));
 
--- 4. Entidad DEPOSITS
-CREATE TABLE IF NOT EXISTS deposits (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    account_id INT NOT NULL,
-    code_id INT NOT NULL UNIQUE,
-    amount DECIMAL(12,2) NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT fk_deposit_account FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE,
-    CONSTRAINT fk_deposit_code FOREIGN KEY (code_id) REFERENCES codes(id)
-) ENGINE=InnoDB;
+CREATE TABLE Transferencias(
+	ID_Transferencia INT AUTO_INCREMENT NOT NULL UNIQUE PRIMARY KEY,
+    Cuenta_origen INT NOT NULL,
+    Cuenta_destino INT NOT NULL,
+    Monto DECIMAL(12,2) NOT NULL,
+    Fecha_Transferencia DATETIME NOT NULL DEFAULT NOW(),
+    Estatus VARCHAR(20) NOT NULL,
+    FOREIGN KEY(Cuenta_origen) REFERENCES Cuentas(ID_cuenta),
+    FOREIGN KEY(Cuenta_destino) REFERENCES Cuentas(ID_cuenta));
 
--- 5. Entidad TRANSFERS
-CREATE TABLE IF NOT EXISTS transfers (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    sender_account_id INT NOT NULL,
-    receiver_account_id INT NOT NULL,
-    amount DECIMAL(12,2) NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT fk_transfer_sender FOREIGN KEY (sender_account_id) REFERENCES accounts(id),
-    CONSTRAINT fk_transfer_receiver FOREIGN KEY (receiver_account_id) REFERENCES accounts(id)
-) ENGINE=InnoDB;
 
--- DATOS SEMILLA (Códigos de verificación para pruebas)
--- INSERT IGNORE permite volver a ejecutar el script sin errores por duplicados.
-INSERT IGNORE INTO codes (code, type, amount, is_used) VALUES
-    ('ADM-2026-MASTER',  'admin_reg',    0.00, 0),
-    ('ADM-2026-AUDIT',   'admin_reg',    0.00, 0),
-    ('DEP-1000-MXN',     'deposit',   1000.00, 0),
-    ('DEP-1000-MXN-B',   'deposit',   1000.00, 0),
-    ('DEP-500-MXN',      'deposit',    500.00, 0),
-    ('DEP-2500-MXN',     'deposit',   2500.00, 0),
-    ('DEP-5000-MXN',     'deposit',   5000.00, 0),
-    ('DEP-10000-MXN',    'deposit',  10000.00, 0);
+INSERT INTO Codigos(ID_Codigo, ID_Usuario, Codigo, Tipo_codigo, Monto, Estado)
+	VALUES(NULL, NULL, 'ADMIN-2026-A1', 'admin_acceso', 0, 'disponible'),
+		  (NULL, NULL, 'ADMIN-2026-B2', 'admin_acceso', 0, 'disponible'),
+		  (NULL, NULL, 'DEP-8000-MXN', 'deposito', 8000, 'disponible'),
+		  (NULL, NULL, 'DEP-1000-MXN', 'deposito', 1000, 'disponible'),
+		  (NULL, NULL, 'DEP-500-MXN', 'deposito', 500, 'disponible'),
+		  (NULL, NULL, 'DEP-2500-MXN', 'deposito', 2500, 'disponible');
+
+-- Contrasena de prueba de los tres usuarios: Prueba123
+INSERT INTO Usuarios(ID_Usuario, Nombre, Contrasena, Telefono, Rol)
+	VALUES(NULL, 'admin1', '$2y$10$QsbQEPIN7H6sckQPr4WvvOb222xhVKT2aatB.R0hMBB5EusUnqxhW', '524490000000', 'administrador'),
+		  (NULL, 'Messi', '$2y$10$QsbQEPIN7H6sckQPr4WvvOb222xhVKT2aatB.R0hMBB5EusUnqxhW', '524492372576', 'cliente'),
+		  (NULL, 'Cristiano', '$2y$10$QsbQEPIN7H6sckQPr4WvvOb222xhVKT2aatB.R0hMBB5EusUnqxhW', '524491111111', 'cliente');
+
+INSERT INTO Cuentas(ID_cuenta, ID_Usuario, Balance, Numero_cuenta)
+	VALUES(NULL, 2, 7500, '1000000001'),
+		  (NULL, 3, 500, '1000000002');
+
+INSERT INTO Depositos(ID_Deposito, ID_cuenta, ID_Codigo, Cantidad)
+	VALUES(NULL, 1, 3, 8000);
+
+INSERT INTO Transferencias(ID_Transferencia, Cuenta_origen, Cuenta_destino, Monto, Estatus)
+	VALUES(NULL, 1, 2, 500, 'Exitosa');
+
+INSERT INTO Codigos(ID_Codigo, ID_Usuario, Codigo, Tipo_codigo, Monto, Estado)
+	VALUES(NULL, 2, '482913', 'sms_validacion', 0, 'disponible');
+
+
+-- Transferencias con cuenta y usuario de origen y destino
+SELECT
+	T.ID_Transferencia,
+    T.Monto,
+    T.Fecha_Transferencia,
+    T.Estatus,
+    CO.Numero_cuenta AS cuenta_origen,
+    CD.Numero_cuenta AS cuenta_destino,
+    UO.Nombre AS usuario_origen,
+    UD.Nombre AS usuario_destino
+FROM Transferencias T
+INNER JOIN Cuentas CO
+ON T.Cuenta_origen = CO.ID_cuenta
+INNER JOIN Cuentas CD
+ON T.Cuenta_destino = CD.ID_cuenta
+INNER JOIN Usuarios UO
+ON CO.ID_Usuario = UO.ID_Usuario
+INNER JOIN Usuarios UD
+ON CD.ID_Usuario = UD.ID_Usuario;
+
+-- Depositos con el nombre del usuario
+SELECT
+	U.Nombre,
+    C.Numero_cuenta,
+    CG.Codigo,
+    D.Cantidad,
+    D.Fecha_Deposito
+FROM Depositos D
+INNER JOIN Cuentas C
+ON D.ID_cuenta = C.ID_cuenta
+INNER JOIN Usuarios U
+ON C.ID_Usuario = U.ID_Usuario
+INNER JOIN Codigos CG
+ON D.ID_Codigo = CG.ID_Codigo;
+
+-- Clientes con su cuenta y balance
+SELECT
+	U.Nombre,
+    U.Telefono,
+    C.Numero_cuenta,
+    C.Balance
+FROM Usuarios U
+INNER JOIN Cuentas C
+ON U.ID_Usuario = C.ID_Usuario;

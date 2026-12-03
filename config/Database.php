@@ -1,7 +1,7 @@
 <?php
 class Database {
     private string $host = "localhost";
-    private string $db_name = "sistema_bancario";
+    private string $db_name = "Bank";
     private string $username = "root";
     private string $password = ""; // En XAMPP por defecto es vacío
     private ?PDO $conn = null;

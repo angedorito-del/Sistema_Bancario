@@ -1,20 +1,20 @@
 'use strict';
 
 let currentUser = null;
-let selectedTarget = null;   // { account_number, username, account_formatted }
+let selectedTarget = null;   // { ID_cuenta, Numero_cuenta, Nombre }
 
 const API_URL = 'controllers/ApiController.php';
 
 // Configuración del encabezado de cada una de las 8 vistas
 const VIEWS = {
-    'view-login':         { title: () => 'TERMINAL BANCARIA // ACCESO AL SISTEMA', tag: '[v1.0]' },
-    'view-register':      { title: () => 'TERMINAL BANCARIA // REGISTRO DE ASOCIADO', tag: '[NUEVO]' },
-    'view-user':          { title: () => `CONSOLA DE CLIENTE // BIENVENIDO: ${(currentUser?.username || '').toUpperCase()}`, action: '[SALIR]', onAction: () => logout() },
-    'view-admin':         { title: () => 'CONSOLA ADMINISTRATIVA // DIRECTORIO DE CLIENTES', action: '[SALIR]', onAction: () => logout() },
-    'view-movements':     { title: () => `HISTORIAL DE MOVIMIENTOS // CUENTA: ${formatAccount(currentUser?.account_number)}`, action: '[VOLVER]', onAction: () => showView('view-user') },
-    'view-transfer':      { title: () => 'TRANSFERENCIA ENTRE ASOCIADOS', action: '[VOLVER]', onAction: () => showView('view-user') },
-    'view-deposit':       { title: () => 'INGRESO DE CAPITAL MEDIANTE CÓDIGO', action: '[VOLVER]', onAction: () => showView('view-user') },
-    'view-client-detail': { title: () => 'EXPEDIENTE DE CLIENTE // AUDITORÍA ADMINISTRATIVA', action: '[VOLVER A CLIENTES]', onAction: () => loadAdminClients() },
+    'view-login':         { title: () => 'Iniciar sesión' },
+    'view-register':      { title: () => 'Registro de usuario' },
+    'view-user':          { title: () => `Bienvenido: ${currentUser?.Nombre || ''}`, action: 'Salir', onAction: () => logout() },
+    'view-admin':         { title: () => 'Clientes registrados', action: 'Salir', onAction: () => logout() },
+    'view-movements':     { title: () => `Movimientos de la cuenta ${formatAccount(currentUser?.Numero_cuenta)}`, action: 'Volver', onAction: () => showView('view-user') },
+    'view-transfer':      { title: () => 'Transferencias', action: 'Volver', onAction: () => showView('view-user') },
+    'view-deposit':       { title: () => 'Depósito', action: 'Volver', onAction: () => showView('view-user') },
+    'view-client-detail': { title: () => 'Detalle de cliente', action: 'Volver a clientes', onAction: () => loadAdminClients() },
 };
 
 const $ = (id) => document.getElementById(id);
@@ -44,16 +44,15 @@ async function apiRequest(action, data = {}) {
 }
 
 let alertTimer = null;
-function showAlert(msg, ok = false) {
+function showAlert(msg) {
     const box = $('global-alert');
     box.textContent = msg;
-    box.className = 'alert-box ' + (ok ? 'ok' : 'error');
-    box.style.display = 'block';
+    box.hidden = false;
     clearTimeout(alertTimer);
     alertTimer = setTimeout(hideAlert, 6000);
 }
 function hideAlert() {
-    $('global-alert').style.display = 'none';
+    $('global-alert').hidden = true;
 }
 
 const moneyFmt = new Intl.NumberFormat('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -65,8 +64,7 @@ function formatMoney(value, signed = false) {
 
 function formatAccount(n) {
     if (!n) return '—';
-    const s = String(n);
-    return s.length === 12 ? `${s.slice(0, 4)}-${s.slice(4, 8)}-${s.slice(8)}` : s;
+    return String(n);
 }
 
 function el(tag, props = {}, children = []) {
@@ -82,7 +80,7 @@ function el(tag, props = {}, children = []) {
 }
 
 function emptyRow(tbody, cols, text) {
-    tbody.replaceChildren(el('tr', {}, [el('td', { className: 'empty', colspan: String(cols), text })]));
+    tbody.replaceChildren(el('tr', {}, [el('td', { colspan: String(cols), text })]));
 }
 
 async function withBusy(form, fn) {
@@ -97,16 +95,13 @@ async function withBusy(form, fn) {
 /* ------------------------------------------------------------------ */
 
 function showView(viewId) {
-    document.querySelectorAll('.view-section').forEach(sec => sec.classList.remove('active'));
-    $(viewId).classList.add('active');
+    document.querySelectorAll('.view-section').forEach(sec => { sec.hidden = sec.id !== viewId; });
 
     const cfg = VIEWS[viewId];
     $('header-title').textContent = cfg.title();
-    $('header-tag').textContent = cfg.tag || '';
-    $('header-tag').classList.toggle('hidden', !cfg.tag);
     const actionBtn = $('header-action');
     actionBtn.textContent = cfg.action || '';
-    actionBtn.classList.toggle('hidden', !cfg.action);
+    actionBtn.hidden = !cfg.action;
     actionBtn.onclick = cfg.onAction || null;
 
     // Cargas al entrar a cada vista
@@ -121,7 +116,7 @@ function showView(viewId) {
 
 function toggleAdminField() {
     const checked = $('reg-is-admin').checked;
-    $('admin-code-group').classList.toggle('hidden', !checked);
+    $('admin-code-group').hidden = !checked;
     if (!checked) $('reg-admin-code').value = '';
 }
 
@@ -140,7 +135,7 @@ async function registerUser(e) {
         admin_code: $('reg-admin-code').value.trim()
     };
     const res = await withBusy(form, () => apiRequest('register', payload));
-    showAlert(res.message, res.status);
+    showAlert(res.message);
     if (res.status) {
         form.reset();
         toggleAdminField();
@@ -166,7 +161,7 @@ async function login(e) {
 
 function enterSession(user) {
     currentUser = user;
-    if (currentUser.role === 'admin') {
+    if (currentUser.Rol === 'administrador') {
         loadAdminClients();
     } else {
         renderUserDashboard();
@@ -178,7 +173,7 @@ async function logout() {
     await apiRequest('logout');
     resetClientState();
     showView('view-login');
-    showAlert('Sesión cerrada correctamente.', true);
+    showAlert('Sesión cerrada correctamente.');
 }
 
 function resetClientState() {
@@ -192,9 +187,9 @@ function resetClientState() {
 
 function renderUserDashboard() {
     if (!currentUser) return;
-    $('user-account').textContent = formatAccount(currentUser.account_number);
-    $('user-balance').textContent = formatMoney(currentUser.balance);
-    $('transfer-available').textContent = formatMoney(currentUser.balance);
+    $('user-account').textContent = formatAccount(currentUser.Numero_cuenta);
+    $('user-balance').textContent = formatMoney(currentUser.Balance);
+    $('transfer-available').textContent = formatMoney(currentUser.Balance);
 }
 
 async function refreshSession() {
@@ -231,8 +226,8 @@ function renderMovements(tbody, movements, signed) {
             detalle = `${m.contraparte_usuario} (${m.contraparte_cuenta})`;
         }
         return el('tr', {}, [
-            el('td', { className: 'num', text: m.fecha }),
-            el('td', { className: 'num ' + (m.cantidad < 0 ? 'neg' : 'pos'), text: formatMoney(m.cantidad, signed) }),
+            el('td', { text: m.fecha }),
+            el('td', { text: formatMoney(m.cantidad, signed) }),
             el('td', { text: detalle })
         ]);
     }));
@@ -249,13 +244,12 @@ let focusedIndex = -1;
 function resetTransferForm() {
     $('form-transfer').reset();
     selectedTarget = null;
-    $('transfer-search').classList.remove('selected');
     closeResults();
     renderUserDashboard();
 }
 
 function closeResults() {
-    $('transfer-results').classList.add('hidden');
+    $('transfer-results').hidden = true;
     $('transfer-search').setAttribute('aria-expanded', 'false');
     focusedIndex = -1;
 }
@@ -264,7 +258,6 @@ function onSearchInput() {
     // Al escribir de nuevo se descarta la selección previa
     if (selectedTarget) {
         selectedTarget = null;
-        $('transfer-search').classList.remove('selected');
     }
     clearTimeout(searchTimer);
     const q = $('transfer-search').value.trim();
@@ -280,25 +273,24 @@ async function runSearch(q) {
     focusedIndex = -1;
 
     if (!res.status) {
-        list.replaceChildren(el('li', { className: 'none', text: res.message }));
+        list.replaceChildren(el('li', { text: res.message }));
     } else if (!res.results.length) {
-        list.replaceChildren(el('li', { className: 'none', text: 'Sin coincidencias.' }));
+        list.replaceChildren(el('li', { text: 'Sin coincidencias.' }));
     } else {
         list.replaceChildren(...res.results.map(r => el('li', {
             role: 'option',
-            text: `${r.username} (${r.account_formatted})`,
+            text: `${r.Nombre} (${r.Numero_cuenta})`,
             onmousedown: (ev) => { ev.preventDefault(); selectRecipient(r); }
         })));
     }
-    list.classList.remove('hidden');
+    list.hidden = false;
     $('transfer-search').setAttribute('aria-expanded', 'true');
 }
 
 function selectRecipient(r) {
     selectedTarget = r;
     const input = $('transfer-search');
-    input.value = `${r.username} (${r.account_formatted}) - Seleccionado`;
-    input.classList.add('selected');
+    input.value = `${r.Nombre} (${r.Numero_cuenta}) - Seleccionado`;
     closeResults();
     $('transfer-amount').focus();
 }
@@ -306,7 +298,7 @@ function selectRecipient(r) {
 function onSearchKeydown(e) {
     const list = $('transfer-results');
     const items = [...list.querySelectorAll('li[role="option"]')];
-    if (list.classList.contains('hidden') || !items.length) return;
+    if (list.hidden || !items.length) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
         focusedIndex = (focusedIndex + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
@@ -325,13 +317,13 @@ async function submitTransfer(e) {
     if (!selectedTarget) return showAlert('Seleccione un destinatario de la lista de resultados.');
     const amount = parseFloat($('transfer-amount').value);
     if (!(amount > 0)) return showAlert('Ingrese un monto válido mayor a cero.');
-    if (currentUser && amount > Number(currentUser.balance)) return showAlert('Saldo insuficiente para realizar la transferencia.');
+    if (currentUser && amount > Number(currentUser.Balance)) return showAlert('Saldo insuficiente para realizar la transferencia.');
 
     const res = await withBusy(e.currentTarget, () => apiRequest('transfer', {
-        target: selectedTarget.account_number,
+        target: selectedTarget.Numero_cuenta,
         amount
     }));
-    showAlert(res.message, res.status);
+    showAlert(res.message);
     if (res.status) {
         await refreshSession();
         resetTransferForm();
@@ -351,7 +343,7 @@ async function submitDeposit(e) {
 
     const form = e.currentTarget;
     const res = await withBusy(form, () => apiRequest('deposit', { amount, code }));
-    showAlert(res.message, res.status);
+    showAlert(res.message);
     if (res.status) {
         form.reset();
         await refreshSession();
@@ -377,12 +369,12 @@ async function loadAdminClients() {
         return;
     }
     tbody.replaceChildren(...res.clients.map(c => el('tr', {}, [
-        el('td', { text: String(c.id) }),
-        el('td', { text: c.username }),
-        el('td', { text: c.phone }),
-        el('td', { className: 'num', text: c.account_formatted }),
-        el('td', { className: 'num', text: formatMoney(c.balance).replace(' MXN', '') }),
-        el('td', {}, [el('button', { type: 'button', className: 'btn-secondary', text: '[ Detalles de cliente ]', onclick: () => loadClientDetails(c.id) })])
+        el('td', { text: String(c.ID_Usuario) }),
+        el('td', { text: c.Nombre }),
+        el('td', { text: c.Telefono }),
+        el('td', { text: c.Numero_cuenta }),
+        el('td', { text: formatMoney(c.Balance) }),
+        el('td', {}, [el('button', { type: 'button', text: 'Detalles de cliente', onclick: () => loadClientDetails(c.ID_Usuario) })])
     ])));
 }
 
@@ -390,10 +382,10 @@ async function loadClientDetails(userId) {
     const res = await apiRequest('client_details', { user_id: userId });
     if (!res.status) return showAlert(res.message);
     const c = res.client;
-    $('detail-username').textContent = c.username;
-    $('detail-phone').textContent = c.phone;
-    $('detail-account').textContent = c.account_formatted;
-    $('detail-balance').textContent = formatMoney(c.balance);
+    $('detail-username').textContent = c.Nombre;
+    $('detail-phone').textContent = c.Telefono;
+    $('detail-account').textContent = c.Numero_cuenta;
+    $('detail-balance').textContent = formatMoney(c.Balance);
     renderMovements($('detail-movements-body'), res.movements, true);
     showView('view-client-detail');
 }
@@ -408,7 +400,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     $('form-transfer').addEventListener('submit', submitTransfer);
     $('form-deposit').addEventListener('submit', submitDeposit);
     $('reg-is-admin').addEventListener('change', toggleAdminField);
-    $('reg-phone').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 10); });
+    $('reg-phone').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 15); });
 
     const search = $('transfer-search');
     search.addEventListener('input', onSearchInput);

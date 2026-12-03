@@ -6,65 +6,69 @@ class User {
         $this->db = $db;
     }
 
-    public function register(string $username, string $password, string $phone, bool $isAdmin, string $adminCode = ''): array {
-        $username = trim($username);
-        $phone    = trim($phone);
+    public function register(string $nombre, string $contrasena, string $telefono, bool $esAdmin, string $codigoAdmin = ''): array {
+        $nombre   = trim($nombre);
+        $telefono = trim($telefono);
 
         // Validaciones de entrada (antes de abrir la transacción)
-        if (!preg_match('/^[A-Za-z0-9_.]{3,50}$/', $username)) {
+        if (!preg_match('/^[A-Za-z0-9_.]{3,50}$/', $nombre)) {
             return ['status' => false, 'message' => 'El usuario debe tener de 3 a 50 caracteres (letras, números, punto o guion bajo).'];
         }
-        if (strlen($password) < 6) {
+        if (strlen($contrasena) < 6) {
             return ['status' => false, 'message' => 'La contraseña debe tener al menos 6 caracteres.'];
         }
-        if (!preg_match('/^[0-9]{10}$/', $phone)) {
-            return ['status' => false, 'message' => 'El número telefónico debe contener exactamente 10 dígitos.'];
+        if (!preg_match('/^[0-9]{10,15}$/', $telefono)) {
+            return ['status' => false, 'message' => 'El número telefónico debe contener de 10 a 15 dígitos.'];
         }
 
         $this->db->beginTransaction();
         try {
-            $role = 'client';
-            if ($isAdmin) {
-                if (empty(trim($adminCode))) {
+            $rol = 'cliente';
+            if ($esAdmin) {
+                if (empty(trim($codigoAdmin))) {
                     throw new Exception("Debe ingresar el código de verificación de administrador.");
                 }
-                $stmtCode = $this->db->prepare("SELECT id FROM codes WHERE code = :code AND type = 'admin_reg' AND is_used = 0 LIMIT 1 FOR UPDATE");
-                $stmtCode->execute([':code' => trim($adminCode)]);
+                $stmtCode = $this->db->prepare("SELECT ID_Codigo FROM Codigos WHERE Codigo = :codigo AND Tipo_codigo = 'admin_acceso' AND Estado = 'disponible' LIMIT 1 FOR UPDATE");
+                $stmtCode->execute([':codigo' => trim($codigoAdmin)]);
                 $codeRow = $stmtCode->fetch();
                 if (!$codeRow) {
                     throw new Exception("Código de verificación de administrador inválido o ya utilizado.");
                 }
                 // El código de administrador es de un solo uso
-                $this->db->prepare("UPDATE codes SET is_used = 1 WHERE id = :id")
-                         ->execute([':id' => $codeRow['id']]);
-                $role = 'admin';
+                $this->db->prepare("UPDATE Codigos SET Estado = 'usado' WHERE ID_Codigo = :id")
+                         ->execute([':id' => $codeRow['ID_Codigo']]);
+                $rol = 'administrador';
             }
 
             // Verificar usuario duplicado
-            $check = $this->db->prepare("SELECT id FROM users WHERE username = :u");
-            $check->execute([':u' => $username]);
+            $check = $this->db->prepare("SELECT ID_Usuario FROM Usuarios WHERE Nombre = :n");
+            $check->execute([':n' => $nombre]);
             if ($check->fetch()) {
                 throw new Exception("El nombre de usuario ya está registrado.");
             }
 
-            $hash = password_hash($password, PASSWORD_BCRYPT);
-            $stmtUser = $this->db->prepare("INSERT INTO users (username, password, phone, role) VALUES (:u, :p, :ph, :r)");
+            $hash = password_hash($contrasena, PASSWORD_BCRYPT);
+            $stmtUser = $this->db->prepare("INSERT INTO Usuarios (Nombre, Contrasena, Telefono, Rol) VALUES (:n, :c, :t, :r)");
             $stmtUser->execute([
-                ':u'  => $username,
-                ':p'  => $hash,
-                ':ph' => $phone,
-                ':r'  => $role
+                ':n' => $nombre,
+                ':c' => $hash,
+                ':t' => $telefono,
+                ':r' => $rol
             ]);
-            $userId = (int)$this->db->lastInsertId();
+            $idUsuario = (int)$this->db->lastInsertId();
 
-            // Generar número de cuenta único de 12 dígitos
-            $accountNumber = $this->generateAccountNumber();
-            $stmtAcc = $this->db->prepare("INSERT INTO accounts (user_id, account_number, balance) VALUES (:uid, :acc, 0.00)");
-            $stmtAcc->execute([':uid' => $userId, ':acc' => $accountNumber]);
+            // Solo el cliente queda ligado a una cuenta; el administrador no tiene cuenta
+            if ($rol === 'administrador') {
+                $this->db->commit();
+                return ['status' => true, 'message' => 'Registro exitoso (administrador).'];
+            }
+
+            $numeroCuenta = $this->generateAccountNumber();
+            $stmtAcc = $this->db->prepare("INSERT INTO Cuentas (ID_Usuario, Balance, Numero_cuenta) VALUES (:uid, 0, :num)");
+            $stmtAcc->execute([':uid' => $idUsuario, ':num' => $numeroCuenta]);
 
             $this->db->commit();
-            $label = $role === 'admin' ? 'administrador' : 'cliente';
-            return ['status' => true, 'message' => "Registro exitoso ($label). Cuenta asignada: " . self::formatAccount($accountNumber)];
+            return ['status' => true, 'message' => "Registro exitoso (cliente). Cuenta asignada: $numeroCuenta"];
         } catch (Exception $e) {
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
@@ -73,48 +77,59 @@ class User {
         }
     }
 
-    public function login(string $username, string $password): array {
-        $sql = "SELECT u.id, u.username, u.password, u.phone, u.role,
-                       a.id AS account_id, a.account_number, a.balance
-                FROM users u
-                INNER JOIN accounts a ON a.user_id = u.id
-                WHERE u.username = :u
-                LIMIT 1";
-        $stmt = $this->db->prepare($sql);
-        $stmt->execute([':u' => trim($username)]);
-        $row = $stmt->fetch();
+    /**
+     * Inicio de sesión en dos pasos (sin LEFT JOIN):
+     * 1) Se busca al usuario solo en Usuarios y se verifica la contraseña.
+     * 2) Si es cliente, se obtiene su cuenta con INNER JOIN Cuentas ↔ Usuarios.
+     */
+    public function login(string $nombre, string $contrasena): array {
+        $stmt = $this->db->prepare("SELECT ID_Usuario, Nombre, Contrasena, Telefono, Rol FROM Usuarios WHERE Nombre = :n LIMIT 1");
+        $stmt->execute([':n' => trim($nombre)]);
+        $usuario = $stmt->fetch();
 
-        if (!$row || !password_verify($password, $row['password'])) {
+        if (!$usuario || !password_verify($contrasena, $usuario['Contrasena'])) {
             return ['status' => false, 'message' => 'Usuario o contraseña incorrectos.'];
         }
+        unset($usuario['Contrasena']);
+        $usuario['ID_Usuario'] = (int)$usuario['ID_Usuario'];
 
-        unset($row['password']);
-        $row['id']         = (int)$row['id'];
-        $row['account_id'] = (int)$row['account_id'];
-        return ['status' => true, 'message' => 'Acceso concedido.', 'user' => $row];
+        if ($usuario['Rol'] === 'cliente') {
+            $sql = "SELECT C.ID_cuenta, C.Numero_cuenta, C.Balance
+                    FROM Cuentas C
+                    INNER JOIN Usuarios U ON C.ID_Usuario = U.ID_Usuario
+                    WHERE U.ID_Usuario = :id
+                    LIMIT 1";
+            $stmtAcc = $this->db->prepare($sql);
+            $stmtAcc->execute([':id' => $usuario['ID_Usuario']]);
+            $cuenta = $stmtAcc->fetch();
+            if (!$cuenta) {
+                return ['status' => false, 'message' => 'El cliente no tiene una cuenta asignada.'];
+            }
+            $cuenta['ID_cuenta'] = (int)$cuenta['ID_cuenta'];
+            $usuario += $cuenta;
+        }
+
+        return ['status' => true, 'message' => 'Acceso concedido.', 'user' => $usuario];
     }
 
-    /** Listado de clientes para la consola administrativa (INNER JOIN users ↔ accounts). */
+    /** Listado de clientes para el administrador (INNER JOIN Usuarios ↔ Cuentas). */
     public function getAllClients(): array {
-        $sql = "SELECT u.id, u.username, u.phone, u.created_at,
-                       a.id AS account_id, a.account_number, a.balance
-                FROM users u
-                INNER JOIN accounts a ON a.user_id = u.id
-                WHERE u.role = 'client'
-                ORDER BY u.id ASC";
+        $sql = "SELECT U.ID_Usuario, U.Nombre, U.Telefono,
+                       C.ID_cuenta, C.Numero_cuenta, C.Balance
+                FROM Usuarios U
+                INNER JOIN Cuentas C ON U.ID_Usuario = C.ID_Usuario
+                WHERE U.Rol = 'cliente'
+                ORDER BY U.ID_Usuario ASC";
         return $this->db->query($sql)->fetchAll();
     }
 
+    /** Número de cuenta único de 10 dígitos que empieza con 1 (mismo formato que los datos semilla). */
     private function generateAccountNumber(): string {
-        $check = $this->db->prepare("SELECT id FROM accounts WHERE account_number = :n");
+        $check = $this->db->prepare("SELECT ID_cuenta FROM Cuentas WHERE Numero_cuenta = :n");
         do {
-            $number = '4001' . str_pad((string)random_int(0, 99999999), 8, '0', STR_PAD_LEFT);
-            $check->execute([':n' => $number]);
+            $numero = '1' . str_pad((string)random_int(0, 999999999), 9, '0', STR_PAD_LEFT);
+            $check->execute([':n' => $numero]);
         } while ($check->fetch());
-        return $number;
-    }
-
-    public static function formatAccount(string $n): string {
-        return strlen($n) === 12 ? substr($n, 0, 4) . '-' . substr($n, 4, 4) . '-' . substr($n, 8, 4) : $n;
+        return $numero;
     }
 }

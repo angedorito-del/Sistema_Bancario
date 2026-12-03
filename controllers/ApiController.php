@@ -14,12 +14,12 @@ function respond(array $data, int $httpCode = 200): void {
     exit;
 }
 
-/** Exige sesión activa; opcionalmente un rol específico. Devuelve el usuario en sesión. */
-function requireSession(?string $role = null): array {
+/** Exige sesión activa; opcionalmente un Rol específico ('cliente' o 'administrador'). Devuelve el usuario en sesión. */
+function requireSession(?string $rol = null): array {
     if (!isset($_SESSION['user'])) {
         respond(['status' => false, 'message' => 'Sesión no iniciada o expirada.', 'auth' => false], 401);
     }
-    if ($role !== null && $_SESSION['user']['role'] !== $role) {
+    if ($rol !== null && $_SESSION['user']['Rol'] !== $rol) {
         respond(['status' => false, 'message' => 'Acceso denegado para su rol.'], 403);
     }
     return $_SESSION['user'];
@@ -33,7 +33,7 @@ try {
     $database = new Database();
     $db = $database->getConnection();
 } catch (Exception $e) {
-    respond(['status' => false, 'message' => 'No fue posible conectar con la base de datos. Verifique que MySQL esté iniciado y que exista la BD sistema_bancario.'], 500);
+    respond(['status' => false, 'message' => 'No fue posible conectar con la base de datos. Verifique que MySQL esté iniciado y que exista la BD Bank.'], 500);
 }
 
 $userModel     = new User($db);
@@ -73,72 +73,65 @@ try {
             if (!isset($_SESSION['user'])) {
                 respond(['status' => false]);
             }
-            $fresh = $accountModel->getAccountByUserId((int)$_SESSION['user']['id']);
-            if (!$fresh) {
-                $_SESSION = [];
-                respond(['status' => false]);
+            // El administrador no tiene cuenta: solo se refresca el Balance del cliente
+            if ($_SESSION['user']['Rol'] === 'cliente') {
+                $fresh = $accountModel->getAccountByUserId((int)$_SESSION['user']['ID_Usuario']);
+                if (!$fresh) {
+                    $_SESSION = [];
+                    respond(['status' => false]);
+                }
+                $_SESSION['user']['Balance'] = $fresh['Balance'];
             }
-            $_SESSION['user']['balance'] = $fresh['balance'];
             respond(['status' => true, 'user' => $_SESSION['user']]);
 
         case 'search_clients':
-            $user = requireSession('client');
+            $user = requireSession('cliente');
             $q = trim((string)($input['query'] ?? ''));
             if (mb_strlen($q) < 1) {
                 respond(['status' => true, 'results' => []]);
             }
-            $results = $accountModel->searchRecipients($q, (int)$user['account_id']);
-            foreach ($results as &$r) {
-                $r['account_formatted'] = User::formatAccount($r['account_number']);
-            }
-            respond(['status' => true, 'results' => $results]);
+            respond(['status' => true, 'results' => $accountModel->searchRecipients($q, (int)$user['ID_cuenta'])]);
 
         case 'transfer':
-            $user = requireSession('client');
+            $user = requireSession('cliente');
             $res = $transferModel->executeTransfer(
-                (int)$user['account_id'],
+                (int)$user['ID_cuenta'],
                 (string)($input['target'] ?? ''),
                 (float)($input['amount'] ?? 0)
             );
             respond($res);
 
         case 'deposit':
-            $user = requireSession('client');
+            $user = requireSession('cliente');
             $res = $depositModel->makeDeposit(
-                (int)$user['account_id'],
+                (int)$user['ID_cuenta'],
                 (float)($input['amount'] ?? 0),
                 (string)($input['code'] ?? '')
             );
             respond($res);
 
         case 'history':
-            $user = requireSession('client');
+            $user = requireSession('cliente');
             respond([
                 'status'    => true,
-                'account'   => User::formatAccount($user['account_number']),
-                'movements' => $transferModel->getHistory((int)$user['account_id'])
+                'account'   => $user['Numero_cuenta'],
+                'movements' => $transferModel->getHistory((int)$user['ID_cuenta'])
             ]);
 
         case 'admin_clients':
-            requireSession('admin');
-            $clients = $userModel->getAllClients();
-            foreach ($clients as &$c) {
-                $c['account_formatted'] = User::formatAccount($c['account_number']);
-            }
-            respond(['status' => true, 'clients' => $clients]);
+            requireSession('administrador');
+            respond(['status' => true, 'clients' => $userModel->getAllClients()]);
 
         case 'client_details':
-            requireSession('admin');
-            $clientId = (int)($input['user_id'] ?? 0);
-            $client = $accountModel->getAccountByUserId($clientId);
-            if (!$client || $client['role'] !== 'client') {
+            requireSession('administrador');
+            $client = $accountModel->getAccountByUserId((int)($input['user_id'] ?? 0));
+            if (!$client || $client['Rol'] !== 'cliente') {
                 respond(['status' => false, 'message' => 'Cliente no encontrado.']);
             }
-            $client['account_formatted'] = User::formatAccount($client['account_number']);
             respond([
                 'status'    => true,
                 'client'    => $client,
-                'movements' => $transferModel->getHistory((int)$client['account_id'])
+                'movements' => $transferModel->getHistory((int)$client['ID_cuenta'])
             ]);
 
         default:
