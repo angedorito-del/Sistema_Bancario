@@ -16,8 +16,14 @@ function respond(array $data, int $httpCode = 200): void {
 
 /** Exige sesión activa; opcionalmente un Rol específico ('cliente' o 'administrador'). Devuelve el usuario en sesión. */
 function requireSession(?string $rol = null): array {
+    global $userModel;
     if (!isset($_SESSION['user'])) {
         respond(['status' => false, 'message' => 'Sesión no iniciada o expirada.', 'auth' => false], 401);
+    }
+    // Si un administrador eliminó a este usuario mientras tenía la sesión abierta, se cierra
+    if (!$userModel->isActive((int)$_SESSION['user']['ID_Usuario'])) {
+        $_SESSION = [];
+        respond(['status' => false, 'message' => 'Este usuario fue suspendido por un administrador.', 'auth' => false], 401);
     }
     if ($rol !== null && $_SESSION['user']['Rol'] !== $rol) {
         respond(['status' => false, 'message' => 'Acceso denegado para su rol.'], 403);
@@ -70,7 +76,8 @@ try {
             respond(['status' => true, 'message' => 'Sesión cerrada.']);
 
         case 'session_info':
-            if (!isset($_SESSION['user'])) {
+            if (!isset($_SESSION['user']) || !$userModel->isActive((int)$_SESSION['user']['ID_Usuario'])) {
+                $_SESSION = [];
                 respond(['status' => false]);
             }
             // El administrador no tiene cuenta: solo se refresca el Balance del cliente
@@ -125,7 +132,7 @@ try {
         case 'client_details':
             requireSession('administrador');
             $client = $accountModel->getAccountByUserId((int)($input['user_id'] ?? 0));
-            if (!$client || $client['Rol'] !== 'cliente') {
+            if (!$client || $client['Rol'] !== 'cliente' || $client['Estado'] !== 'activo') {
                 respond(['status' => false, 'message' => 'Cliente no encontrado.']);
             }
             respond([
@@ -133,6 +140,10 @@ try {
                 'client'    => $client,
                 'movements' => $transferModel->getHistory((int)$client['ID_cuenta'])
             ]);
+
+        case 'delete_client':
+            requireSession('administrador');
+            respond($userModel->deactivateClient((int)($input['user_id'] ?? 0)));
 
         default:
             respond(['status' => false, 'message' => 'Acción no válida.'], 400);

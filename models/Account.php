@@ -8,7 +8,7 @@ class Account {
 
     /** Datos del cliente y su cuenta (INNER JOIN Cuentas ↔ Usuarios). Devuelve null si el usuario no tiene cuenta. */
     public function getAccountByUserId(int $idUsuario): ?array {
-        $sql = "SELECT U.ID_Usuario, U.Nombre, U.Telefono, U.Rol, C.ID_cuenta, C.Numero_cuenta, C.Balance
+        $sql = "SELECT U.ID_Usuario, U.Nombre, U.Telefono, U.Rol, U.Estado, C.ID_cuenta, C.Numero_cuenta, C.Balance
                 FROM Cuentas C
                 INNER JOIN Usuarios U ON C.ID_Usuario = U.ID_Usuario
                 WHERE U.ID_Usuario = :uid LIMIT 1";
@@ -25,6 +25,7 @@ class Account {
                 WHERE (U.Nombre LIKE :q1 OR C.Numero_cuenta LIKE :q2)
                   AND C.ID_cuenta != :excluir
                   AND U.Rol = 'cliente'
+                  AND U.Estado = 'activo'
                 ORDER BY U.Nombre ASC
                 LIMIT 10";
         $stmt = $this->db->prepare($sql);

@@ -374,8 +374,31 @@ async function loadAdminClients() {
         el('td', { text: c.Telefono }),
         el('td', { text: c.Numero_cuenta }),
         el('td', { text: formatMoney(c.Balance) }),
-        el('td', {}, [el('button', { type: 'button', text: 'Detalles de cliente', onclick: () => loadClientDetails(c.ID_Usuario) })])
+        el('td', {}, [
+            el('button', { type: 'button', text: 'Detalles de cliente', onclick: () => loadClientDetails(c.ID_Usuario) }),
+            ' ',
+            deleteButton(c)
+        ])
     ])));
+}
+
+/** Botón Eliminar: solo se habilita si el saldo de la cuenta es 0 (regla 9). El servidor lo valida de nuevo. */
+function deleteButton(c) {
+    const btn = el('button', { type: 'button', text: 'Eliminar', onclick: () => deleteClient(c, btn) });
+    if (Number(c.Balance) !== 0) {
+        btn.disabled = true;
+        btn.title = 'Solo se pueden eliminar clientes con saldo en 0';
+    }
+    return btn;
+}
+
+async function deleteClient(c, btn) {
+    if (!confirm(`¿Eliminar al cliente ${c.Nombre} (cuenta ${c.Numero_cuenta})?\nYa no podrá iniciar sesión, pero su historial se conserva.`)) return;
+    btn.disabled = true;
+    const res = await apiRequest('delete_client', { user_id: c.ID_Usuario });
+    showAlert(res.message);
+    if (res.status) await loadAdminClients();
+    else btn.disabled = false;
 }
 
 async function loadClientDetails(userId) {

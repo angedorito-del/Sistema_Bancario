@@ -31,7 +31,7 @@ class Transfer {
             $sqlDest = "SELECT C.ID_cuenta, C.Numero_cuenta, U.Nombre
                         FROM Cuentas C
                         INNER JOIN Usuarios U ON C.ID_Usuario = U.ID_Usuario
-                        WHERE (C.Numero_cuenta = :q1 OR U.Nombre = :q2) AND U.Rol = 'cliente'
+                        WHERE (C.Numero_cuenta = :q1 OR U.Nombre = :q2) AND U.Rol = 'cliente' AND U.Estado = 'activo'
                         LIMIT 1 FOR UPDATE";
             $stmtDest = $this->db->prepare($sqlDest);
             $stmtDest->execute([':q1' => $destino, ':q2' => $destino]);

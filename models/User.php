@@ -83,14 +83,17 @@ class User {
      * 2) Si es cliente, se obtiene su cuenta con INNER JOIN Cuentas ↔ Usuarios.
      */
     public function login(string $nombre, string $contrasena): array {
-        $stmt = $this->db->prepare("SELECT ID_Usuario, Nombre, Contrasena, Telefono, Rol FROM Usuarios WHERE Nombre = :n LIMIT 1");
+        $stmt = $this->db->prepare("SELECT ID_Usuario, Nombre, Contrasena, Telefono, Rol, Estado FROM Usuarios WHERE Nombre = :n LIMIT 1");
         $stmt->execute([':n' => trim($nombre)]);
         $usuario = $stmt->fetch();
 
         if (!$usuario || !password_verify($contrasena, $usuario['Contrasena'])) {
             return ['status' => false, 'message' => 'Usuario o contraseña incorrectos.'];
         }
-        unset($usuario['Contrasena']);
+        if ($usuario['Estado'] !== 'activo') {
+            return ['status' => false, 'message' => 'Este usuario fue suspendido por un administrador.'];
+        }
+        unset($usuario['Contrasena'], $usuario['Estado']);
         $usuario['ID_Usuario'] = (int)$usuario['ID_Usuario'];
 
         if ($usuario['Rol'] === 'cliente') {
@@ -118,9 +121,52 @@ class User {
                        C.ID_cuenta, C.Numero_cuenta, C.Balance
                 FROM Usuarios U
                 INNER JOIN Cuentas C ON U.ID_Usuario = C.ID_Usuario
-                WHERE U.Rol = 'cliente'
+                WHERE U.Rol = 'cliente' AND U.Estado = 'activo'
                 ORDER BY U.ID_Usuario ASC";
         return $this->db->query($sql)->fetchAll();
+    }
+
+    public function isActive(int $idUsuario): bool {
+        $stmt = $this->db->prepare("SELECT Estado FROM Usuarios WHERE ID_Usuario = :id");
+        $stmt->execute([':id' => $idUsuario]);
+        return $stmt->fetchColumn() === 'activo';
+    }
+
+    /**
+     * Eliminación de cliente por el administrador (regla 9): solo si el Balance de su cuenta es 0.
+     * No se borra el registro (la base no usa ON DELETE CASCADE y se conserva el historial):
+     * el usuario pasa a Estado = 'suspendido', ya no puede iniciar sesión ni aparece en listados.
+     */
+    public function deactivateClient(int $idUsuario): array {
+        $this->db->beginTransaction();
+        try {
+            $sql = "SELECT U.Nombre, U.Rol, U.Estado, C.Balance
+                    FROM Usuarios U
+                    INNER JOIN Cuentas C ON U.ID_Usuario = C.ID_Usuario
+                    WHERE U.ID_Usuario = :id
+                    FOR UPDATE";
+            $stmt = $this->db->prepare($sql);
+            $stmt->execute([':id' => $idUsuario]);
+            $cliente = $stmt->fetch();
+
+            if (!$cliente || $cliente['Rol'] !== 'cliente' || $cliente['Estado'] !== 'activo') {
+                throw new Exception("Cliente no encontrado.");
+            }
+            if ((float)$cliente['Balance'] !== 0.0) {
+                throw new Exception("No se puede eliminar a {$cliente['Nombre']}: su cuenta tiene saldo de $" . number_format((float)$cliente['Balance'], 2) . " MXN. Solo se eliminan clientes con saldo en 0.");
+            }
+
+            $this->db->prepare("UPDATE Usuarios SET Estado = 'suspendido' WHERE ID_Usuario = :id")
+                     ->execute([':id' => $idUsuario]);
+
+            $this->db->commit();
+            return ['status' => true, 'message' => "Cliente {$cliente['Nombre']} suspendido."];
+        } catch (Exception $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            return ['status' => false, 'message' => $e->getMessage()];
+        }
     }
 
     /** Número de cuenta único de 10 dígitos que empieza con 1 (mismo formato que los datos semilla). */
