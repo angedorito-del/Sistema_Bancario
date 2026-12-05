@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BestBank$ | Movimientos</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="assets/css/styles.css" rel="stylesheet">
+</head>
+<body class="bb-auth-checking">
+  <div class="d-lg-flex min-vh-100 bb-app-shell">
+    <aside id="sidebarNav" class="offcanvas-lg offcanvas-start bb-sidebar d-flex flex-column p-3" tabindex="-1" aria-labelledby="sidebarBrandLabel">
+      <div class="d-flex align-items-center justify-content-between pb-3 mb-3 border-bottom">
+        <a href="inicio.html" class="d-flex align-items-center gap-2 text-decoration-none" id="sidebarBrandLabel">
+          <span class="bb-brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+          <span class="fs-5 bb-brand-text">BestBank<em>$</em></span>
+        </a>
+        <button type="button" class="btn-close d-lg-none" data-bs-dismiss="offcanvas" data-bs-target="#sidebarNav" aria-label="Cerrar menú"></button>
+      </div>
+
+      <div class="d-flex align-items-center gap-2 p-2 rounded-3 border bg-light-subtle mb-3">
+        <span id="nav-avatar" class="bb-avatar" aria-hidden="true">--</span>
+        <div class="min-w-0">
+          <div id="nav-username" class="fw-semibold small text-truncate">Cargando...</div>
+          <div id="nav-role-label" class="text-body-secondary small">Cuenta personal</div>
+        </div>
+      </div>
+
+      <nav class="nav flex-column bb-nav gap-1 mb-auto" aria-label="Navegación principal">
+        <span class="text-uppercase text-body-secondary fw-bold px-3 py-1 bb-nav-caption">Menú principal</span>
+        <a class="nav-link" href="inicio.html" data-role="cliente">
+          <i class="bi bi-house-door"></i><span>Inicio</span>
+        </a>
+        <a class="nav-link active" href="movimientos.html" data-role="cliente" aria-current="page">
+          <i class="bi bi-bar-chart-line"></i><span>Movimientos</span>
+        </a>
+        <a class="nav-link" href="transferir.html" data-role="cliente">
+          <i class="bi bi-send"></i><span>Transferir</span>
+        </a>
+        <a class="nav-link" href="depositar.html" data-role="cliente">
+          <i class="bi bi-cash-coin"></i><span>Depositar</span>
+        </a>
+        <a class="nav-link d-none" href="clientes.html" data-role="administrador">
+          <i class="bi bi-people"></i><span>Clientes</span>
+        </a>
+      </nav>
+
+      <div class="pt-3 mt-3 border-top">
+        <button type="button" class="btn btn-outline-danger w-100 d-flex align-items-center justify-content-center gap-2" data-action="logout">
+          <i class="bi bi-box-arrow-right"></i><span>Cerrar sesión</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="flex-grow-1 d-flex flex-column min-w-0">
+      <header class="bb-topbar px-3 px-lg-4 py-3 d-flex align-items-center justify-content-between gap-3">
+        <div class="d-flex align-items-center gap-3">
+          <button class="btn btn-outline-secondary d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebarNav" aria-controls="sidebarNav" aria-label="Abrir menú">
+            <i class="bi bi-list"></i>
+          </button>
+          <div>
+            <span class="text-uppercase text-body-secondary fw-semibold small d-block">Historial de cuenta</span>
+            <h1 class="h4 mb-0 fw-bold">Movimientos</h1>
+          </div>
+        </div>
+        <div class="d-flex align-items-center gap-3">
+          <span id="topbar-date" class="text-body-secondary small d-none d-sm-inline text-capitalize"></span>
+          <span id="topbar-avatar" class="bb-avatar" aria-hidden="true">--</span>
+        </div>
+      </header>
+
+      <main class="flex-grow-1 p-3 p-lg-4">
+        <div class="container-fluid px-0">
+          <div id="movements-alert"></div>
+
+          <section class="card bb-card">
+            <div class="card-body p-4">
+              <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 pb-3 mb-3 border-bottom">
+                <div>
+                  <span class="text-uppercase text-primary small fw-bold">Depósitos y transferencias</span>
+                  <h2 class="h5 fw-bold mb-1">Historial de movimientos</h2>
+                  <p class="text-body-secondary small mb-0">
+                    Cuenta: <strong id="movements-account" class="bb-tabular">—</strong> ·
+                    Total mostrados: <strong id="movements-count">0</strong>
+                  </p>
+                </div>
+                <button type="button" id="btn-refresh-movements" class="btn btn-outline-primary btn-sm">
+                  <i class="bi bi-arrow-clockwise me-1"></i>Actualizar
+                </button>
+              </div>
+
+              <div class="row g-3 align-items-end mb-4">
+                <div class="col-12 col-md-5">
+                  <label for="movements-search" class="form-label small fw-semibold">Buscar movimiento</label>
+                  <div class="input-group">
+                    <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
+                    <input
+                      type="search"
+                      class="form-control"
+                      id="movements-search"
+                      placeholder="Buscar por destinatario, cuenta o código..."
+                    >
+                  </div>
+                </div>
+
+                <div class="col-12 col-md-7">
+                  <span class="form-label small fw-semibold d-block">Filtrar por tipo</span>
+                  <div class="btn-group flex-wrap" role="group" aria-label="Filtro de movimientos" id="movements-filter-group">
+                    <button type="button" class="btn btn-outline-primary btn-sm active" data-filter="todos">Todos</button>
+                    <button type="button" class="btn btn-outline-primary btn-sm" data-filter="depositos">Depósitos</button>
+                    <button type="button" class="btn btn-outline-primary btn-sm" data-filter="enviadas">Enviadas</button>
+                    <button type="button" class="btn btn-outline-primary btn-sm" data-filter="recibidas">Recibidas</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="table-responsive border rounded-3">
+                <table class="table table-hover align-middle mb-0">
+                  <thead>
+                    <tr>
+                      <th scope="col">Fecha del movimiento</th>
+                      <th scope="col">Tipo de movimiento</th>
+                      <th scope="col">Cantidad transferida / monto</th>
+                      <th scope="col">Destinatario / Origen</th>
+                    </tr>
+                  </thead>
+                  <tbody id="movements-table-body">
+                    <tr>
+                      <td colspan="4" class="text-center text-body-secondary py-4">Cargando movimientos...</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script defer src="js/core/api.js"></script>
+  <script defer src="js/core/ui.js"></script>
+  <script defer src="js/views/movimientos.js"></script>
+</body>
+</html>
